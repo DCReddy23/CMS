@@ -1,0 +1,69 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: cms-db
+    environment:
+      POSTGRES_DB: cms_db
+      POSTGRES_USER: cms_user
+      POSTGRES_PASSWORD: cms_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cms_user -d cms_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - cms-network
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: cms-api
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: cms_db
+      DB_USER: cms_user
+      DB_PASSWORD: cms_password
+      JWT_SECRET: your-very-secret-jwt-key-change-in-production-minimum-256-bits-for-security
+      CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - cms-network
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    container_name: cms-worker
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: cms_db
+      DB_USER: cms_user
+      DB_PASSWORD: cms_password
+      PUBLISH_CRON: "0 * * * * *"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - cms-network
+    restart: unless-stopped
+
+networks:
+  cms-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
